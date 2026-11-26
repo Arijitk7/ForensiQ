@@ -19,6 +19,7 @@ from backend.schemas import (
     ProvenanceResult,
 )
 from backend.services.provenance import _classify_manifest_result, verify_provenance
+from backend.services.visual import compute_laplacian_sharpness, extract_native_multicrops
 
 
 class TestBackendHealthAndSchemas(unittest.TestCase):
@@ -91,6 +92,27 @@ class TestForensicFusion(unittest.TestCase):
         high_risk_frames = ModalityScores(visual_trust=75.0, audio_trust=90.0)
         _, _, verdict_frames = _compute_forensic_score(high_risk_frames, high_risk_frame_count=3)
         self.assertEqual(verdict_frames, "LIKELY_FAKE")
+
+    def test_standalone_audio_borderline_maps_to_uncertain(self) -> None:
+        borderline = ModalityScores(audio_trust=72.0)
+        _, _, verdict_mid = _compute_forensic_score(borderline)
+        self.assertEqual(verdict_mid, "UNCERTAIN")
+
+        strong_real = ModalityScores(audio_trust=88.0)
+        _, _, verdict_high = _compute_forensic_score(strong_real)
+        self.assertEqual(verdict_high, "LIKELY_AUTHENTIC")
+
+
+class TestVisualQualityHelpers(unittest.TestCase):
+    def test_native_multicrops_and_sharpness(self) -> None:
+        flat_img = np.zeros((768, 768, 3), dtype=np.uint8)
+        self.assertEqual(compute_laplacian_sharpness(flat_img), 0.0)
+        crops = extract_native_multicrops(flat_img, crop_size=384)
+        self.assertEqual(len(crops), 3)
+        self.assertEqual(crops[0].shape, (384, 384, 3))
+
+        small_img = np.zeros((200, 200, 3), dtype=np.uint8)
+        self.assertEqual(len(extract_native_multicrops(small_img, crop_size=384)), 1)
 
 
 class TestProvenanceVerification(unittest.TestCase):

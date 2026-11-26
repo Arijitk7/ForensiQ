@@ -15,7 +15,7 @@ const PIPELINES = [
     step: '02 · Visual & Audio',
     title: 'Multimodal Ensemble',
     description:
-      'Runs GenD_CLIP_L_14 + SigLIP2 on face-cropped video frames (SigLIP2 + Swin for images) alongside an 80 Hz high-pass filtered audio deepfake ensemble.',
+      'Runs GenD_CLIP_L_14 + openfake-swinv2-base on video frames (openfake-swinv2-base + SigLIP2 for images) alongside a MelodyMachine + ASVspoof5/XLSR-300M audio ensemble.',
     badge: 'Probabilistic',
     icon: Eye,
   },

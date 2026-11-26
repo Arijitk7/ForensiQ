@@ -34,8 +34,8 @@ flowchart LR
 
     B --> B1["VERIFIED / UNTRUSTED_SIGNER<br/>TAMPERED / NO_MANIFEST"]
 
-    C --> C1["Visual<br/>GenD CLIP + SigLIP2 / Swin"]
-    C --> C2["Audio<br/>Wav2Vec2 + Deepfake V2"]
+    C --> C1["Visual<br/>GenD CLIP + OpenFake SwinV2 / SigLIP2"]
+    C --> C2["Audio<br/>ASVspoof5 XLSR-300M + MelodyMachine"]
     C --> C3["Lip-Sync<br/>10 FPS Aperture vs RMS"]
     C --> C4["Temporal<br/>Landmark Jitter + Variance"]
 
@@ -47,8 +47,8 @@ flowchart LR
 | Pipeline | Signals & Models | Key Behavior |
 |---|---|---|
 | **C2PA Provenance** | `c2pa-python` (`Reader` + optional trust anchors) | Separates `VERIFIED` and `UNTRUSTED_SIGNER` from `TAMPERED` hash mismatches or `NO_MANIFEST`. |
-| **Visual Forensics** | `GenD_CLIP_L_14` + `SigLIP2` (video) / `SigLIP2` + `Swin` (image) | Samples up to 24 frames, crops faces with 20% padding, and aggregates via order statistics (`0.20*mean + 0.25*median + 0.30*P75 + 0.25*P90`). |
-| **Audio Forensics** | `Gustking/wav2vec2-large-xlsr` + `MelodyMachine/Deepfake-audio-detection-V2` | Extracts 16 kHz mono WAV via FFmpeg, applies 80 Hz high-pass filter, skips silent chunks, and re-normalizes weights if no audio track exists. |
+| **Visual Forensics** | `bendavidsteel/openfake-swinv2-base` + `SigLIP2` (image) / `GenD_CLIP_L_14` + `openfake-swinv2-base` (video) | Uses native-resolution multi-crops, `face_ratio` gating (`>= 0.04`), Laplacian sharpness weighting, and low-quality outlier dampening. Optional `ENABLE_SMAUG_DETECTOR=true` adds `abacusai/Smaug-AI-Image-Detector`. |
+| **Audio Forensics** | `ThakiCloud/Thaki-VoiceSpoof-W2V2-Large` (ASVspoof 5 / `XLSR-300M` fallback) + `MelodyMachine/Deepfake-audio-detection-V2` | Extracts 16 kHz mono WAV via FFmpeg, trims silence (`top_db=35`), applies 80 Hz high-pass filter, slices overlapping 4.0s speech windows, and maps borderline standalone audio (`50–82`) to `UNCERTAIN`. |
 | **Lip-Sync & Temporal** | MediaPipe Face Landmarks + `scipy` / RMS energy | Correlates inner-lip aperture at 10 FPS against RMS audio energy across ±2 frame lags and penalizes second-order landmark jitter. |
 | **Risk-Aware Fusion** | `0.65 * weighted_avg + 0.35 * min(active_scores)` | Forces `LIKELY_FAKE` if `visual_trust < 45`, `audio_trust < 40`, or `>= 3` face frames exceed 75% fake probability. |
 

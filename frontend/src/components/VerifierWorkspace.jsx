@@ -410,6 +410,12 @@ export default function VerifierWorkspace() {
                   </div>
                 </div>
 
+                {forensic.details?.quality_warning && (
+                  <div className="mt-4 rounded-lg border border-[#ffc61a]/40 bg-[#ffc61a]/15 px-3.5 py-2.5 text-xs text-amber-900 dark:text-[#ffc61a]">
+                    {forensic.details.quality_warning}
+                  </div>
+                )}
+
                 <div className="mt-6 space-y-3.5 border-t border-[#d6d5d2] pt-5 dark:border-[#2f2e32]">
                   {modalityRows.map((m) => {
                     const available = m.score !== null && m.score !== undefined
