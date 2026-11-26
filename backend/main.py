@@ -15,6 +15,8 @@ from backend.config import (
     BASE_MODALITY_WEIGHTS,
     DEFAULT_MAX_FRAMES,
     HIGH_RISK_FRAMES_ALERT_COUNT,
+    STANDALONE_AUDIO_AUTHENTIC_THRESHOLD,
+    STANDALONE_AUDIO_UNCERTAIN_THRESHOLD,
     VERDICT_AUTHENTIC_THRESHOLD,
     VERDICT_UNCERTAIN_THRESHOLD,
     VISUAL_ALERT_THRESHOLD,
@@ -97,10 +99,20 @@ def _compute_forensic_score(
         or high_risk_frame_count >= HIGH_RISK_FRAMES_ALERT_COUNT
     )
 
+    is_standalone_audio = scores.visual_trust is None and scores.audio_trust is not None
+
     if single_modality_alert:
         verdict: ForensicVerdict = "LIKELY_FAKE"
+    elif is_standalone_audio:
+        # Calibrate standalone audio so borderline scores (50-82) stay UNCERTAIN
+        if overall_trust > STANDALONE_AUDIO_AUTHENTIC_THRESHOLD:
+            verdict = "LIKELY_AUTHENTIC"
+        elif overall_trust >= STANDALONE_AUDIO_UNCERTAIN_THRESHOLD or overall_trust >= VERDICT_UNCERTAIN_THRESHOLD:
+            verdict = "UNCERTAIN"
+        else:
+            verdict = "LIKELY_FAKE"
     elif scores.visual_trust is not None and scores.visual_trust < 60.0 and overall_trust >= VERDICT_AUTHENTIC_THRESHOLD:
-        # Never call a video LIKELY_AUTHENTIC when GenD sees suspicious face artifacts
+        # Never call a video LIKELY_AUTHENTIC when visual detector sees suspicious face artifacts
         verdict = "UNCERTAIN"
     elif overall_trust >= VERDICT_AUTHENTIC_THRESHOLD:
         verdict = "LIKELY_AUTHENTIC"
@@ -172,7 +184,11 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                     "frames_analyzed": vis_res.frames_analyzed,
                     "faces_detected_count": vis_res.faces_detected_count,
                     "high_risk_frame_count": vis_res.high_risk_frame_count,
+                    "face_ratio": vis_res.face_ratio,
+                    "sharpness_variance": vis_res.sharpness_variance,
                 }
+                if vis_res.quality_warning:
+                    details["quality_warning"] = vis_res.quality_warning
 
             elif media_type == "video":
                 frames, video_info = sample_video_frames(tmp_path, max_frames=DEFAULT_MAX_FRAMES)
@@ -195,7 +211,11 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                     "frames_analyzed": vis_res.frames_analyzed,
                     "faces_detected_count": vis_res.faces_detected_count,
                     "high_risk_frame_count": vis_res.high_risk_frame_count,
+                    "face_ratio": vis_res.face_ratio,
+                    "sharpness_variance": vis_res.sharpness_variance,
                 }
+                if vis_res.quality_warning:
+                    details["quality_warning"] = vis_res.quality_warning
 
                 aud_res = analyze_audio_track(wav_path)
                 if aud_res is not None:

@@ -13,6 +13,7 @@ from scipy.signal import butter, sosfiltfilt
 from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
 from backend.config import (
+    AUDIO_CHUNK_OVERLAP_SEC,
     AUDIO_CHUNK_SEC,
     AUDIO_ENSEMBLE_MODEL_ID,
     AUDIO_FALLBACK_MODEL_ID,
@@ -173,15 +174,21 @@ def analyze_audio_track(
         return None
 
     duration_sec = float(len(waveform) / sr)
+    trimmed, _ = librosa.effects.trim(waveform, top_db=35)
+    if trimmed.size >= int(AUDIO_MIN_CHUNK_SEC * sr):
+        waveform = trimmed
     waveform = _preprocess_audio(waveform, sr)
     chunk_samples = max(sr, int(chunk_sec * sr))
+    step_samples = max(sr, int(max(1.0, chunk_sec - AUDIO_CHUNK_OVERLAP_SEC) * sr))
 
     all_chunks: list[np.ndarray] = []
-    for start in range(0, len(waveform), chunk_samples):
+    for start in range(0, len(waveform), step_samples):
         segment = waveform[start : start + chunk_samples]
         if segment.size < int(AUDIO_MIN_CHUNK_SEC * sr):
             continue
         all_chunks.append(segment)
+        if start + chunk_samples >= len(waveform):
+            break
 
     if not all_chunks:
         all_chunks = [waveform]
