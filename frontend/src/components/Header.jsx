@@ -65,7 +65,7 @@ export default function Header({
               Dual-Score
             </a>
             <a
-              href="https://github.com/Arijitk7/verimedia"
+              href="https://github.com/Arijitk7/ForensiQ"
               target="_blank"
               rel="noreferrer"
               className="text-[#505050] transition-colors hover:text-[#000000] dark:text-[#9e9ca3] dark:hover:text-[#fcfcfd]"

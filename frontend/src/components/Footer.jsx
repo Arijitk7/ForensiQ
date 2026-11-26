@@ -85,7 +85,7 @@ export default function Footer({ onLaunch }) {
                 </li>
                 <li>
                   <a
-                    href="https://github.com/Arijitk7/verimedia"
+                    href="https://github.com/Arijitk7/ForensiQ"
                     target="_blank"
                     rel="noreferrer"
                     className="hover:text-[#000000] dark:hover:text-[#fcfcfd]"
