@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Upload, Loader2, ShieldCheck, ShieldAlert, FileWarning, ChevronDown, Link2 } from 'lucide-react'
+import { Upload, Loader2, ShieldCheck, ShieldAlert, FileWarning, ChevronDown, Link2, Download, Printer } from 'lucide-react'
 import { getApiBaseUrl, setApiBaseUrl } from '../config'
 
 function getMediaKind(file) {
@@ -38,17 +38,23 @@ function verdictBadgeClasses(verdict) {
 }
 
 function scoreColorHex(score) {
-  if (score >= 70) return '#10b981'
-  if (score >= 40) return '#ffc61a'
+  if (score > 68) return '#10b981'
+  if (score >= 35) return '#ffc61a'
   return '#f43f5e'
 }
 
-function ScoreRing({ score }) {
+function verdictColorHex(verdict) {
+  if (verdict === 'LIKELY_AUTHENTIC') return '#10b981'
+  if (verdict === 'LIKELY_FAKE' || verdict === 'LIKELY_MANIPULATED') return '#f43f5e'
+  return '#ffc61a'
+}
+
+function ScoreRing({ score, verdict }) {
   const clamped = Math.max(0, Math.min(100, Number(score) || 0))
   const radius = 42
   const circumference = 2 * Math.PI * radius
   const dashOffset = circumference - (clamped / 100) * circumference
-  const strokeColor = scoreColorHex(clamped)
+  const strokeColor = verdict ? verdictColorHex(verdict) : scoreColorHex(clamped)
 
   return (
     <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
@@ -292,7 +298,63 @@ export default function VerifierWorkspace() {
         </div>
 
         {result && provenance && forensic && (
-          <div className="animate-fade-up mt-8 space-y-8">
+          <div className="animate-fade-up mt-8 space-y-6">
+            {/* Forensic Fingerprint & Report Export Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#d6d5d2] bg-[#ecebe8] px-5 py-3.5 text-xs dark:border-[#2f2e32] dark:bg-[#222124]">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="font-semibold text-[#000000] dark:text-[#fcfcfd]">
+                    {result.media?.filename}
+                  </span>
+                  {result.media?.width && result.media?.height && (
+                    <span className="text-[#505050] dark:text-[#9e9ca3]">
+                      {result.media.width}×{result.media.height}
+                    </span>
+                  )}
+                  {result.media?.video_codec && (
+                    <span className="font-mono text-[#505050] dark:text-[#9e9ca3]">
+                      {result.media.video_codec}
+                      {result.media.audio_codec ? ` / ${result.media.audio_codec}` : ''}
+                    </span>
+                  )}
+                </div>
+                {result.media?.sha256 && (
+                  <div className="font-mono text-[11px] text-[#505050] dark:text-[#9e9ca3]">
+                    SHA-256: {result.media.sha256}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blob = new Blob([JSON.stringify(result, null, 2)], {
+                      type: 'application/json',
+                    })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `${result.media?.filename || 'forensiq'}-report.json`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#d6d5d2] bg-[#f5f4f0] px-3 py-1.5 font-medium text-[#000000] transition-colors hover:bg-[#e3e1dc] dark:border-[#2f2e32] dark:bg-[#141314] dark:text-[#fcfcfd] dark:hover:bg-[#2a292d]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#131313] px-3 py-1.5 font-medium text-[#fcfcfd] transition-opacity hover:opacity-90 dark:bg-[#fcfcfd] dark:text-[#131313]"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print / PDF
+                </button>
+              </div>
+            </div>
+
             <div className="grid gap-6 lg:grid-cols-2">
               {/* Card 1: Cryptographic Provenance */}
               <section className="rounded-lg border border-[#d6d5d2] bg-[#ecebe8] p-6 dark:border-[#2f2e32] dark:bg-[#222124]">
@@ -396,7 +458,7 @@ export default function VerifierWorkspace() {
                 </div>
 
                 <div className="mt-5 flex items-center gap-6">
-                  <ScoreRing score={forensic.trust_score} />
+                  <ScoreRing score={forensic.trust_score} verdict={forensic.verdict} />
                   <div className="space-y-1.5 text-xs">
                     <div className="text-sm font-medium text-[#000000] dark:text-[#fcfcfd]">
                       Probabilistic Forensic Score
@@ -407,12 +469,23 @@ export default function VerifierWorkspace() {
                     <div className="text-[#505050] dark:text-[#9e9ca3]">
                       Frames sampled: {result.media?.frame_count_sampled ?? 0}
                     </div>
+                    <div className="text-[#505050] dark:text-[#9e9ca3]">
+                      Signal reliability:{' '}
+                      <span className="font-semibold text-[#000000] dark:text-[#fcfcfd]">
+                        {forensic.signal_reliability || 'MEDIUM'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {forensic.details?.quality_warning && (
-                  <div className="mt-4 rounded-lg border border-[#ffc61a]/40 bg-[#ffc61a]/15 px-3.5 py-2.5 text-xs text-amber-900 dark:text-[#ffc61a]">
-                    {forensic.details.quality_warning}
+                {(forensic.quality_warnings?.length > 0 || forensic.details?.quality_warning) && (
+                  <div className="mt-4 space-y-1 rounded-lg border border-[#ffc61a]/40 bg-[#ffc61a]/15 px-3.5 py-2.5 text-xs text-amber-900 dark:text-[#ffc61a]">
+                    {(forensic.quality_warnings?.length > 0
+                      ? forensic.quality_warnings
+                      : [forensic.details.quality_warning]
+                    ).map((w, i) => (
+                      <div key={i}>{w}</div>
+                    ))}
                   </div>
                 )}
 
@@ -446,6 +519,18 @@ export default function VerifierWorkspace() {
                     )
                   })}
                 </div>
+
+                {forensic.model_breakdown && Object.keys(forensic.model_breakdown).length > 0 && (
+                  <details className="mt-5 rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] dark:border-[#2f2e32] dark:bg-[#141314]">
+                    <summary className="flex cursor-pointer items-center justify-between px-3.5 py-2.5 text-xs font-medium text-[#373737] dark:text-[#d1d0d4]">
+                      <span>Per-Model Breakdown</span>
+                      <ChevronDown className="h-4 w-4" />
+                    </summary>
+                    <pre className="max-h-48 overflow-auto border-t border-[#d6d5d2] p-3.5 font-mono text-[11px] text-[#373737] dark:border-[#2f2e32] dark:text-[#d1d0d4]">
+                      {JSON.stringify(forensic.model_breakdown, null, 2)}
+                    </pre>
+                  </details>
+                )}
               </section>
             </div>
 

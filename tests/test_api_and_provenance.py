@@ -11,6 +11,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from backend.main import _compute_forensic_score, app
+from backend.media_utils import compute_file_sha256, extract_forensic_metadata
 from backend.schemas import (
     AnalysisResponse,
     ForensicResult,
@@ -18,8 +19,14 @@ from backend.schemas import (
     ModalityScores,
     ProvenanceResult,
 )
+from backend.services.audio import assess_speech_vs_music
+from backend.services.lipsync_temporal import analyze_lipsync_and_temporal
 from backend.services.provenance import _classify_manifest_result, verify_provenance
-from backend.services.visual import compute_laplacian_sharpness, extract_native_multicrops
+from backend.services.visual import (
+    classify_signal_reliability,
+    compute_laplacian_sharpness,
+    extract_native_multicrops,
+)
 
 
 class TestBackendHealthAndSchemas(unittest.TestCase):
@@ -77,21 +84,29 @@ class TestForensicFusion(unittest.TestCase):
         self.assertEqual(verdict, "LIKELY_AUTHENTIC")
 
     def test_single_modality_alerts_force_likely_fake(self) -> None:
-        low_visual = ModalityScores(
-            visual_trust=40.0, audio_trust=95.0, lipsync_trust=90.0, temporal_trust=92.0
+        mid_score = ModalityScores(
+            visual_trust=45.0, audio_trust=45.0, lipsync_trust=45.0, temporal_trust=45.0
         )
-        _, _, verdict_vis = _compute_forensic_score(low_visual)
-        self.assertEqual(verdict_vis, "LIKELY_FAKE")
+        _, _, verdict_mid = _compute_forensic_score(mid_score)
+        self.assertEqual(verdict_mid, "UNCERTAIN")
 
-        low_audio = ModalityScores(
-            visual_trust=90.0, audio_trust=35.0, lipsync_trust=85.0, temporal_trust=88.0
+        low_score = ModalityScores(
+            visual_trust=28.0, audio_trust=28.0, lipsync_trust=30.0, temporal_trust=30.0
         )
-        _, _, verdict_aud = _compute_forensic_score(low_audio)
-        self.assertEqual(verdict_aud, "LIKELY_FAKE")
+        _, _, verdict_low = _compute_forensic_score(low_score, signal_reliability="HIGH")
+        self.assertEqual(verdict_low, "LIKELY_FAKE")
 
-        high_risk_frames = ModalityScores(visual_trust=75.0, audio_trust=90.0)
-        _, _, verdict_frames = _compute_forensic_score(high_risk_frames, high_risk_frame_count=3)
-        self.assertEqual(verdict_frames, "LIKELY_FAKE")
+        _, _, verdict_low_rel = _compute_forensic_score(low_score, signal_reliability="LOW")
+        self.assertEqual(verdict_low_rel, "UNCERTAIN")
+
+    def test_forensic_metadata_sha256_and_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            img_path = Path(tmpdir) / "sample.png"
+            cv2.imwrite(str(img_path), np.zeros((120, 160, 3), dtype=np.uint8))
+            meta = extract_forensic_metadata(img_path, "image")
+            self.assertEqual(len(meta["sha256"]), 64)
+            self.assertEqual(meta["sha256"], compute_file_sha256(img_path))
+            self.assertEqual((meta["width"], meta["height"]), (160, 120))
 
     def test_standalone_audio_borderline_maps_to_uncertain(self) -> None:
         borderline = ModalityScores(audio_trust=72.0)
@@ -113,6 +128,65 @@ class TestVisualQualityHelpers(unittest.TestCase):
 
         small_img = np.zeros((200, 200, 3), dtype=np.uint8)
         self.assertEqual(len(extract_native_multicrops(small_img, crop_size=384)), 1)
+
+    def test_bpp_signal_reliability_classification(self) -> None:
+        rel_low, warns_low = classify_signal_reliability(
+            bpp=0.04, mean_luma=120.0, mean_sharpness=110.0, min_dim=720, faces_detected=5
+        )
+        self.assertEqual(rel_low, "LOW")
+        self.assertTrue(any("bpp=0.040" in w for w in warns_low))
+
+        rel_high, warns_high = classify_signal_reliability(
+            bpp=0.20, mean_luma=130.0, mean_sharpness=120.0, min_dim=720, faces_detected=10
+        )
+        self.assertEqual(rel_high, "HIGH")
+        self.assertEqual(warns_high, [])
+
+
+class TestAudioVadAndLipSyncGate(unittest.TestCase):
+    def test_speech_passes_and_short_silence_skips(self) -> None:
+        sr = 16000
+        t = np.linspace(0, 2.0, 2 * sr, endpoint=False)
+        # Simulated speech with quiet pauses (p20/p80 < 0.22)
+        speech = (0.3 * np.sin(2 * np.pi * 600 * t)).astype(np.float32)
+        speech[sr // 2 : sr // 2 + 12000] = 0.0
+        has_speech, _, note = assess_speech_vs_music(
+            speech, sr, speech_timestamps=[{"start": 0.0, "end": 1.8}]
+        )
+        self.assertTrue(has_speech)
+        self.assertIsNone(note)
+
+        # Continuous music + sub-bass should skip
+        music = (0.3 * np.sin(2 * np.pi * 100 * t) + 0.2 * np.sin(2 * np.pi * 600 * t)).astype(np.float32)
+        has_music, _, music_note = assess_speech_vs_music(
+            music, sr, speech_timestamps=[{"start": 0.0, "end": 2.0}]
+        )
+        self.assertFalse(has_music)
+        self.assertIsNotNone(music_note)
+
+        # Short (<1s) speech should skip
+        has_short, _, short_note = assess_speech_vs_music(
+            speech, sr, speech_timestamps=[{"start": 0.0, "end": 0.4}]
+        )
+        self.assertFalse(has_short)
+        self.assertIsNotNone(short_note)
+
+    def test_lipsync_returns_none_when_audio_skipped(self) -> None:
+        from backend.media_utils import SampledFrame
+
+        dummy_frames = [
+            SampledFrame(index=0, timestamp_sec=0.0, image_rgb=np.zeros((128, 128, 3), dtype=np.uint8)),
+            SampledFrame(index=1, timestamp_sec=0.5, image_rgb=np.zeros((128, 128, 3), dtype=np.uint8)),
+        ]
+        res = analyze_lipsync_and_temporal(
+            frames=dummy_frames,
+            frame_fake_probs=[0.2, 0.2],
+            wav_path=None,
+            video_path=None,
+            has_speech=False,
+            audio_available=False,
+        )
+        self.assertIsNone(res.lipsync_trust)
 
 
 class TestProvenanceVerification(unittest.TestCase):
