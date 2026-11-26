@@ -26,15 +26,6 @@
   }
 }
 
-@keyframes scanSweep {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(400%);
-  }
-}
-
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -62,10 +53,6 @@
   animation: fadeIn 0.4s ease-out both;
 }
 
-.animate-scan {
-  animation: scanSweep 1.8s ease-in-out infinite;
-}
-
 .delay-75 {
   animation-delay: 75ms;
 }
@@ -80,8 +67,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
-  .animate-fade-in,
-  .animate-scan {
+  .animate-fade-in {
     animation: none !important;
   }
 }

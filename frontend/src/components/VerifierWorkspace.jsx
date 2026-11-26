@@ -246,8 +246,11 @@ export default function VerifierWorkspace() {
             <div className="mt-6 flex flex-col items-start justify-between gap-6 border-t border-[#d6d5d2] pt-6 sm:flex-row sm:items-center dark:border-[#2f2e32]">
               <div className="relative w-full max-w-md overflow-hidden rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] dark:border-[#2f2e32] dark:bg-[#141314]">
                 {isLoading && (
-                  <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-black/15 backdrop-blur-[1px]">
-                    <div className="animate-scan h-10 w-full bg-gradient-to-b from-transparent via-emerald-400/35 to-transparent" />
+                  <div className="animate-fade-in pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#141314]/45 backdrop-blur-[2px]">
+                    <div className="flex items-center gap-2 rounded-full border border-[#fcfcfd]/20 bg-[#141314]/85 px-3.5 py-1.5 text-xs font-medium text-[#fcfcfd] shadow-sm">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+                      <span>Analyzing media...</span>
+                    </div>
                   </div>
                 )}
                 {mediaKind === 'video' && (

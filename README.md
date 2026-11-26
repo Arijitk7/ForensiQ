@@ -93,19 +93,21 @@ Open `http://localhost:5173` and click **Launch Verifier**.
 
 The frontend is hosted on Vercel at **[forensi-q-ten.vercel.app](https://forensi-q-ten.vercel.app/)**. Because the ML backend requires ~4–6 GB RAM for PyTorch/Transformers weights, you can run the backend on your machine (or a GPU VM) and expose it securely with a free Cloudflare Quick Tunnel:
 
-```powershell
-# Terminal 1: Start inference API
-.\.venv\Scripts\uvicorn.exe backend.main:app --port 8000
+1. **Install `cloudflared` (first time only):**
+   ```powershell
+   winget install Cloudflare.cloudflared
+   ```
+2. **Start the backend and tunnel in two terminals:**
+   ```powershell
+   # Terminal 1: Start inference API
+   .\.venv\Scripts\uvicorn.exe backend.main:app --port 8000
 
-# Terminal 2: Expose publicly
-cloudflared tunnel --url http://localhost:8000
-```
-
-Then open your Vercel app with `?api=` or paste the tunnel URL into **Backend URL** in the workspace:
-
-```
-https://forensi-q-ten.vercel.app/?api=https://<your-tunnel>.trycloudflare.com
-```
+   # Terminal 2: Expose publicly
+   cloudflared tunnel --url http://localhost:8000
+   ```
+3. **Connect from any browser or phone:**
+   - **Direct link:** Open `https://forensi-q-ten.vercel.app/?api=https://<your-tunnel>.trycloudflare.com`
+   - **Manual:** Open **[forensi-q-ten.vercel.app](https://forensi-q-ten.vercel.app/)**, click **Launch Verifier** → **Backend URL**, paste the `trycloudflare.com` URL, and click **Connect**. Once the top-right badge turns green (**API Online**), upload any video, image, or audio file.
 
 <details>
 <summary><strong>Environment Variables</strong></summary>
