@@ -1,4 +1,4 @@
-"""Lightweight unit and API verification tests for VeriMedia."""
+"""Lightweight unit and API verification tests for ForensiQ."""
 
 from __future__ import annotations
 

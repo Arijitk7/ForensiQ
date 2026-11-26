@@ -39,7 +39,7 @@ from backend.services.provenance import verify_provenance
 from backend.services.visual import analyze_visual_frames, is_visual_model_loaded
 
 app = FastAPI(
-    title="Deepfake & Cryptographic Provenance Verifier",
+    title="ForensiQ — Deepfake & Cryptographic Provenance Verifier",
     version="1.0.0",
 )
 
