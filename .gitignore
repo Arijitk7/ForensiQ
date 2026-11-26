@@ -1,0 +1,42 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local uploads, media samples & logs
+uploads/
+temp/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.log
+
+# Model weights & caches
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.task
+models/
+.cache/
+
+# Secrets & OS metadata
+.env
+.env.*
+!.env.example
+*.pem
+.DS_Store
+Thumbs.db
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
