@@ -211,8 +211,17 @@ def _compute_lipsync_trust(
     if len(valid_indices) < 4:
         return None, None
 
+    # Bandpass filter vocal range (300-3400 Hz) before RMS energy
+    from scipy.signal import butter, sosfiltfilt
+
+    if y.size > 32:
+        sos = butter(4, [300.0, 3400.0], btype="bandpass", fs=sr, output="sos")
+        y_vocal = sosfiltfilt(sos, y).astype(np.float32)
+    else:
+        y_vocal = y
+
     hop_length = 256
-    rms = librosa.feature.rms(y=y, frame_length=512, hop_length=hop_length)[0]
+    rms = librosa.feature.rms(y=y_vocal, frame_length=512, hop_length=hop_length)[0]
     if rms.size < 2:
         return None, None
 
@@ -224,9 +233,9 @@ def _compute_lipsync_trust(
     if np.std(lip_vals) < 1e-6 or np.std(audio_vals) < 1e-6:
         return 50.0, 0.0
 
-    # Test -2 to +2 frame lags to absorb webcam A/V offset.
+    # Test -3 to +3 frame lags (+/-200ms at 14 FPS)
     best_r = -1.0
-    for shift in (-2, -1, 0, 1, 2):
+    for shift in (-3, -2, -1, 0, 1, 2, 3):
         if shift == 0:
             a, b = lip_vals, audio_vals
         elif shift > 0 and len(lip_vals) > shift + 3:
@@ -301,34 +310,51 @@ def analyze_lipsync_and_temporal(
     frame_fake_probs: list[float],
     wav_path: Optional[str | Path] = None,
     video_path: Optional[str | Path] = None,
+    has_speech: bool = True,
+    speech_timestamps: Optional[list[dict]] = None,
+    audio_available: bool = True,
 ) -> LipSyncTemporalResult:
     if not frames:
         raise ValueError("No frames provided for lip-sync/temporal analysis")
 
-    sparse_lips, anchors, backend_used = _extract_lip_and_anchors(frames)
+    _, anchors, backend_used = _extract_lip_and_anchors(frames)
     faces_detected = sum(1 for a in anchors if a is not None)
     temporal_trust, prob_var, jitter = _compute_temporal_trust(frame_fake_probs, anchors)
 
     lipsync_trust: Optional[float] = None
     lipsync_corr: Optional[float] = None
 
-    if wav_path is not None and Path(wav_path).is_file():
+    # Strict gate: never run Lip-Sync if audio was skipped/music/silent or no speech detected
+    if (
+        audio_available
+        and has_speech
+        and wav_path is not None
+        and Path(wav_path).is_file()
+        and video_path is not None
+        and Path(video_path).is_file()
+    ):
         y, sr = librosa.load(str(wav_path), sr=AUDIO_SAMPLE_RATE, mono=True)
         if y.size > 0:
-            ls_frames = frames
-            ls_lips = sparse_lips
-            if video_path is not None and Path(video_path).is_file():
-                start_sec = _find_peak_audio_window(y, sr, window_sec=4.0)
-                dense_frames = sample_dense_video_window(
-                    video_path, start_sec=start_sec, duration_sec=4.0, target_fps=10.0
+            if speech_timestamps:
+                longest = max(
+                    speech_timestamps,
+                    key=lambda s: float(s["end"]) - float(s["start"]),
                 )
-                if len(dense_frames) >= 8:
-                    ls_frames = dense_frames
-                    ls_lips, _, _ = _extract_lip_and_anchors(dense_frames)
+                mid = 0.5 * (float(longest["start"]) + float(longest["end"]))
+                start_sec = max(0.0, mid - 2.0)
+            else:
+                start_sec = _find_peak_audio_window(y, sr, window_sec=4.0)
 
-            lipsync_trust, lipsync_corr = _compute_lipsync_trust(
-                ls_frames, ls_lips, wav_path=wav_path, y=y, sr=sr
+            dense_frames = sample_dense_video_window(
+                video_path, start_sec=start_sec, duration_sec=4.0, target_fps=14.0
             )
+            if len(dense_frames) >= 12:
+                ls_lips, _, _ = _extract_lip_and_anchors(dense_frames)
+                valid_count = sum(1 for v in ls_lips if v is not None)
+                if valid_count / len(dense_frames) >= 0.60:
+                    lipsync_trust, lipsync_corr = _compute_lipsync_trust(
+                        dense_frames, ls_lips, wav_path=wav_path, y=y, sr=sr
+                    )
 
     return LipSyncTemporalResult(
         lipsync_trust=lipsync_trust,

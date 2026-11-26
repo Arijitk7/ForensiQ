@@ -30,6 +30,8 @@ _active_model_id: Optional[str] = None
 _ens_feature_extractor: Optional[AutoFeatureExtractor] = None
 _ens_model: Optional[AutoModelForAudioClassification] = None
 _ens_attempted: bool = False
+_vad_model: Optional[object] = None
+_vad_attempted: bool = False
 
 _device: Optional[torch.device] = None
 _CALIBRATION_TEMPERATURE = 2.0
@@ -37,10 +39,92 @@ _CALIBRATION_TEMPERATURE = 2.0
 
 @dataclass
 class AudioAnalysisResult:
-    audio_trust: float
-    fake_probability: float
+    audio_trust: Optional[float]
+    fake_probability: Optional[float]
     duration_sec: float
     chunks_analyzed: int
+    has_speech: bool = False
+    speech_timestamps: list | None = None
+    audio_status_note: Optional[str] = None
+    model_breakdown: dict | None = None
+
+
+def _get_vad_model():
+    global _vad_model, _vad_attempted
+    if not _vad_attempted:
+        _vad_attempted = True
+        try:
+            from silero_vad import load_silero_vad
+
+            _vad_model = load_silero_vad()
+            print("[audio] Silero VAD loaded", flush=True)
+        except Exception as exc:
+            print(f"[audio] Silero VAD unavailable ({exc}); using energy fallback", flush=True)
+            _vad_model = None
+    return _vad_model
+
+
+def assess_speech_vs_music(
+    waveform: np.ndarray,
+    sr: int,
+    speech_timestamps: Optional[list[dict]] = None,
+) -> tuple[bool, list[dict], Optional[str]]:
+    """Use Silero VAD + 100ms RMS floor (p20/p80) + sub-bass ratio to separate speech from music."""
+    if waveform.size < int(0.5 * sr):
+        return False, [], "Audio clip too short (<0.5s) for voice-spoof analysis."
+
+    y = waveform.astype(np.float32)
+    total_sec = float(len(y) / sr)
+    rms_all = float(np.sqrt(np.mean(y**2)))
+    if rms_all < 0.006:
+        return False, [], "Near-silent audio track — voice spoof check skipped."
+
+    if speech_timestamps is None:
+        vad = _get_vad_model()
+        if vad is not None:
+            from silero_vad import get_speech_timestamps
+
+            speech_timestamps = get_speech_timestamps(
+                torch.from_numpy(y), vad, sampling_rate=sr, return_seconds=True
+            )
+        else:
+            speech_timestamps = [{"start": 0.0, "end": total_sec}]
+
+    total_speech_sec = sum(max(0.0, float(s["end"]) - float(s["start"])) for s in speech_timestamps)
+    speech_ratio = total_speech_sec / max(total_sec, 1e-6)
+
+    # 100ms RMS floor: real speech has quiet pauses (p20/p80 < 0.22), music fills pauses
+    hop = max(1, int(0.10 * sr))
+    frame_rms = librosa.feature.rms(y=y, frame_length=hop, hop_length=hop)[0]
+    p20 = float(np.percentile(frame_rms, 20)) if frame_rms.size else 0.0
+    p80 = float(np.percentile(frame_rms, 80)) if frame_rms.size else 1e-6
+    p25 = float(np.percentile(frame_rms, 25)) if frame_rms.size else 0.0
+    p85 = float(np.percentile(frame_rms, 85)) if frame_rms.size else 1e-6
+    floor_20_80 = p20 / max(p80, 1e-6)
+    floor_25_85 = p25 / max(p85, 1e-6)
+
+    # Sub-bass (<180 Hz) vs vocal band (300-3400 Hz) energy ratio
+    freqs = np.fft.rfftfreq(len(y), d=1.0 / sr)
+    mag2 = np.abs(np.fft.rfft(y)) ** 2
+    sub_bass_e = float(np.sum(mag2[freqs < 180.0]))
+    vocal_e = float(np.sum(mag2[(freqs >= 300.0) & (freqs <= 3400.0)])) + 1e-12
+    sub_bass_ratio = sub_bass_e / vocal_e
+
+    spectral_bw = float(np.mean(librosa.feature.spectral_bandwidth(y=y, sr=sr)))
+    tempo_strength = float(np.mean(librosa.onset.onset_strength(y=y, sr=sr)))
+
+    print(
+        f"[audio] VAD speech_sec={total_speech_sec:.2f}s/{total_sec:.2f}s (ratio={speech_ratio:.2f}) "
+        f"p20/p80={floor_20_80:.2f} p25/p85={floor_25_85:.2f} sub_bass={sub_bass_ratio:.2f} "
+        f"bw={spectral_bw:.0f}Hz onset={tempo_strength:.2f}",
+        flush=True,
+    )
+
+    if total_speech_sec < 1.0:
+        return False, speech_timestamps, "No sustained human speech detected (<1.0s) — voice spoof check skipped."
+    if floor_20_80 >= 0.25 or (floor_20_80 >= 0.18 and sub_bass_ratio >= 0.18):
+        return False, speech_timestamps, "Music or singing accompaniment detected — voice spoof check skipped."
+    return True, speech_timestamps, None
 
 
 def is_audio_model_loaded() -> bool:
@@ -174,30 +258,45 @@ def analyze_audio_track(
         return None
 
     duration_sec = float(len(waveform) / sr)
-    trimmed, _ = librosa.effects.trim(waveform, top_db=35)
-    if trimmed.size >= int(AUDIO_MIN_CHUNK_SEC * sr):
-        waveform = trimmed
     waveform = _preprocess_audio(waveform, sr)
+
+    has_speech, speech_timestamps, status_note = assess_speech_vs_music(waveform, sr)
+    if not has_speech:
+        print(f"[audio] {status_note}", flush=True)
+        return AudioAnalysisResult(
+            audio_trust=None,
+            fake_probability=None,
+            duration_sec=round(duration_sec, 3),
+            chunks_analyzed=0,
+            has_speech=False,
+            speech_timestamps=speech_timestamps,
+            audio_status_note=status_note,
+            model_breakdown={},
+        )
+
+    # Concatenate only VAD-verified speech segments before slicing into 4.0s chunks
+    vad_segments = [
+        waveform[int(float(s["start"]) * sr) : int(float(s["end"]) * sr)]
+        for s in speech_timestamps
+        if int(float(s["end"]) * sr) > int(float(s["start"]) * sr)
+    ]
+    speech_audio = np.concatenate(vad_segments) if vad_segments else waveform
+
     chunk_samples = max(sr, int(chunk_sec * sr))
     step_samples = max(sr, int(max(1.0, chunk_sec - AUDIO_CHUNK_OVERLAP_SEC) * sr))
 
     all_chunks: list[np.ndarray] = []
-    for start in range(0, len(waveform), step_samples):
-        segment = waveform[start : start + chunk_samples]
+    for start in range(0, len(speech_audio), step_samples):
+        segment = speech_audio[start : start + chunk_samples]
         if segment.size < int(AUDIO_MIN_CHUNK_SEC * sr):
             continue
         all_chunks.append(segment)
-        if start + chunk_samples >= len(waveform):
+        if start + chunk_samples >= len(speech_audio):
             break
 
     if not all_chunks:
-        all_chunks = [waveform]
-
-    # Skip silent chunks without tiling short clips; fall back to highest-energy chunk if all quiet.
-    speech_chunks = [c for c in all_chunks if float(np.sqrt(np.mean(c**2))) >= 0.015]
-    if not speech_chunks:
-        speech_chunks = [max(all_chunks, key=lambda c: float(np.sqrt(np.mean(c**2))))]
-    chunks = speech_chunks[:max_chunks]
+        all_chunks = [speech_audio]
+    chunks = all_chunks[:max_chunks]
 
     feature_extractor, model, device = get_audio_model()
 
@@ -227,4 +326,6 @@ def analyze_audio_track(
         fake_probability=round(mean_fake, 4),
         duration_sec=round(duration_sec, 3),
         chunks_analyzed=len(chunks),
+        has_speech=True,
+        speech_timestamps=speech_timestamps,
     )
