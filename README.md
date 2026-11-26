@@ -84,7 +84,8 @@ Copy `.env.example` when configuring local or hosted environments:
 
 ### Deployment & Resource Considerations
 
-- **Memory & Compute**: Running multiple PyTorch/Transformers models (`GenD_CLIP_L_14`, `SigLIP2`, `Swin`, and audio classifiers) requires ~4–6 GB RAM on CPU (or a GPU instance for low-latency video inference). Free-tier PaaS containers with 512 MB RAM will OOM when loading all models; use a 8 GB+ VM, GPU container, or run the backend on a dedicated compute host while serving `frontend/dist` on a static host (Vercel/Netlify/Cloudflare Pages) with `VITE_API_BASE_URL` set.
+- **Local `.venv` vs. Split Cloud Deployment**: For local development, run the FastAPI backend inside `.venv` on port `8000` and the Vite dev server on port `5173` (without setting `VITE_API_BASE_URL`, the frontend automatically targets the current host on `:8000`). For hosted/split deployments, serve `frontend/dist` on a static host (Vercel, Netlify, or Cloudflare Pages) with `VITE_API_BASE_URL` pointing to your backend URL, and set `CORS_ORIGINS` on the backend to include your deployed frontend origin.
+- **Memory & Compute**: Running multiple PyTorch/Transformers models (`GenD_CLIP_L_14`, `SigLIP2`, `Swin`, and audio classifiers) requires ~4–6 GB RAM on CPU (or a GPU instance for low-latency video inference). Free-tier PaaS containers with 512 MB RAM will OOM when loading all models; use an 8 GB+ VM or GPU container for the backend.
 - **C2PA Trust List**: By default, manifests signed by third-party CAs (such as OpenAI or Adobe) report `UNTRUSTED_SIGNER` until you provide a C2PA root/intermediate PEM bundle at `backend/c2pa_trust_anchors.pem` or via `C2PA_TRUST_ANCHORS_PATH`.
 
 ## Known Limitations
