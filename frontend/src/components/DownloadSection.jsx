@@ -41,7 +41,7 @@ export default function DownloadSection() {
               Run locally in minutes
             </h2>
             <p className="mt-3 text-base text-[#373737] dark:text-[#d1d0d4]">
-              Start the FastAPI inference server and open the VeriMedia workspace in your
+              Start the FastAPI inference server and open the ForensiQ workspace in your
               browser. No external telemetry or cloud upload required.
             </p>
             <div className="mt-6 flex items-center justify-between rounded-lg border border-[#d6d5d2] bg-[#ecebe8] px-4 py-3 font-mono text-xs text-[#000000] dark:border-[#2f2e32] dark:bg-[#222124] dark:text-[#fcfcfd]">

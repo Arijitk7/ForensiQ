@@ -2,11 +2,9 @@ import { useState, useEffect } from 'react'
 import { API_BASE_URL } from './config'
 import Header from './components/Header'
 import Hero from './components/Hero'
-import Comparison from './components/Comparison'
 import LogoCloud from './components/LogoCloud'
 import Features from './components/Features'
-import DownloadSection from './components/DownloadSection'
-import ResearchNotes from './components/ResearchNotes'
+import Comparison from './components/Comparison'
 import ClosingPanel from './components/ClosingPanel'
 import Footer from './components/Footer'
 import VerifierWorkspace from './components/VerifierWorkspace'
@@ -22,10 +20,10 @@ export default function App() {
     const root = document.documentElement
     if (isDark) {
       root.classList.add('dark')
-      localStorage.setItem('verimedia-theme', 'dark')
+      localStorage.setItem('forensiq-theme', 'dark')
     } else {
       root.classList.remove('dark')
-      localStorage.setItem('verimedia-theme', 'light')
+      localStorage.setItem('forensiq-theme', 'light')
     }
   }, [isDark])
 
@@ -53,7 +51,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] text-[#000000] dark:bg-[#141314] dark:text-[#fcfcfd]">
+    <div className="min-h-screen bg-[#f5f4f0] text-[#000000] transition-colors duration-200 dark:bg-[#141314] dark:text-[#fcfcfd]">
       <Header
         view={view}
         onNavigate={handleNavigate}
@@ -63,23 +61,21 @@ export default function App() {
       />
 
       {view === 'verifier' ? (
-        <>
+        <div key="verifier" className="animate-fade-in">
           <VerifierWorkspace />
           <Footer onLaunch={() => handleNavigate('verifier')} />
-        </>
+        </div>
       ) : (
-        <>
+        <div key="landing" className="animate-fade-in">
           <main>
             <Hero onLaunch={() => handleNavigate('verifier')} />
-            <Comparison />
             <LogoCloud />
             <Features />
-            <DownloadSection />
-            <ResearchNotes />
+            <Comparison />
             <ClosingPanel onLaunch={() => handleNavigate('verifier')} />
           </main>
           <Footer onLaunch={() => handleNavigate('verifier')} />
-        </>
+        </div>
       )}
     </div>
   )

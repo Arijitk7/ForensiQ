@@ -80,7 +80,7 @@ export default function ResearchNotes() {
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-[#373737] dark:text-[#d1d0d4]">
               By combining frame-to-frame visual probability variance with second-order
-              facial anchor acceleration, VeriMedia penalizes temporal instability typical
+              facial anchor acceleration, ForensiQ penalizes temporal instability typical
               of frame-by-frame synthesis.
             </p>
           </article>

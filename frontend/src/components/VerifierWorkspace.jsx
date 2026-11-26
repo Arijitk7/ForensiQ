@@ -72,6 +72,7 @@ function ScoreRing({ score }) {
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
+          className="transition-all duration-700 ease-out"
         />
       </svg>
       <div className="absolute text-center">
@@ -205,7 +206,12 @@ export default function VerifierWorkspace() {
 
           {previewUrl && (
             <div className="mt-6 flex flex-col items-start justify-between gap-6 border-t border-[#d6d5d2] pt-6 sm:flex-row sm:items-center dark:border-[#2f2e32]">
-              <div className="w-full max-w-md overflow-hidden rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] dark:border-[#2f2e32] dark:bg-[#141314]">
+              <div className="relative w-full max-w-md overflow-hidden rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] dark:border-[#2f2e32] dark:bg-[#141314]">
+                {isLoading && (
+                  <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-black/15 backdrop-blur-[1px]">
+                    <div className="animate-scan h-10 w-full bg-gradient-to-b from-transparent via-emerald-400/35 to-transparent" />
+                  </div>
+                )}
                 {mediaKind === 'video' && (
                   <video src={previewUrl} controls className="max-h-56 w-full object-contain" />
                 )}
@@ -245,7 +251,7 @@ export default function VerifierWorkspace() {
         </div>
 
         {result && provenance && forensic && (
-          <div className="mt-8 space-y-8">
+          <div className="animate-fade-up mt-8 space-y-8">
             <div className="grid gap-6 lg:grid-cols-2">
               {/* Card 1: Cryptographic Provenance */}
               <section className="rounded-lg border border-[#d6d5d2] bg-[#ecebe8] p-6 dark:border-[#2f2e32] dark:bg-[#222124]">
@@ -381,7 +387,7 @@ export default function VerifierWorkspace() {
                         <div className="h-2 overflow-hidden rounded-full bg-[#d6d5d2] dark:bg-[#2f2e32]">
                           {available && (
                             <div
-                              className="h-full rounded-full transition-all"
+                              className="h-full rounded-full transition-all duration-700 ease-out"
                               style={{
                                 width: `${Math.max(0, Math.min(100, Number(m.score)))}%`,
                                 backgroundColor: scoreColorHex(Number(m.score)),

@@ -1,61 +1,40 @@
-import { useState } from 'react'
-import { Check, Copy, ArrowRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
 export default function Hero({ onLaunch }) {
-  const [copied, setCopied] = useState(false)
-  const command = 'uvicorn backend.main:app --reload --port 8000'
-
-  const handleCopy = () => {
-    navigator.clipboard?.writeText(command)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
-  }
-
   return (
-    <section className="border-b border-[#d6d5d2] bg-[#ecebe8] py-20 lg:py-28 dark:border-[#2f2e32] dark:bg-[#1c1b1d]">
+    <section className="border-b border-[#d6d5d2] bg-[#ecebe8] py-16 lg:py-24 dark:border-[#2f2e32] dark:bg-[#1c1b1d]">
       <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 lg:grid-cols-12">
-        <div className="lg:col-span-6">
-          <h1 className="font-display text-4xl leading-[1.08] font-medium tracking-tight text-[#000000] sm:text-5xl lg:text-6xl dark:text-[#fcfcfd]">
+        <div className="animate-fade-up lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#d6d5d2] bg-[#f5f4f0] px-3 py-1 text-xs font-medium text-[#373737] dark:border-[#2f2e32] dark:bg-[#222124] dark:text-[#d1d0d4]">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            C2PA 2.1 · Multimodal Forensics
+          </div>
+
+          <h1 className="mt-5 font-display text-4xl leading-[1.06] font-medium tracking-tight text-[#000000] sm:text-5xl lg:text-6xl dark:text-[#fcfcfd]">
             Verify every frame, prove every origin.
           </h1>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-[#373737] sm:text-lg dark:text-[#d1d0d4]">
-            VeriMedia runs deterministic C2PA cryptographic manifest checks alongside a
-            four-modality forensic pipeline. Provenance and probabilistic forensics are
-            always reported as two separate scores.
+
+          <p className="mt-5 max-w-lg text-base leading-relaxed text-[#373737] sm:text-lg dark:text-[#d1d0d4]">
+            ForensiQ pairs deterministic C2PA cryptographic provenance checks with a
+            four-modality neural forensic pipeline — always reported as two separate scores.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={onLaunch}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#131313] px-5 py-3 text-sm font-medium text-[#fcfcfd] transition-opacity hover:opacity-90 dark:bg-[#fcfcfd] dark:text-[#131313]"
+              className="group inline-flex items-center gap-2 rounded-lg bg-[#131313] px-5 py-3 text-sm font-medium text-[#fcfcfd] transition-all hover:opacity-90 active:scale-[0.98] dark:bg-[#fcfcfd] dark:text-[#131313]"
             >
               Launch Verifier
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
             <a
               href="#forensics"
               className="rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] px-5 py-3 text-sm font-medium text-[#000000] transition-colors hover:bg-[#e3e1dc] dark:border-[#2f2e32] dark:bg-[#222124] dark:text-[#fcfcfd] dark:hover:bg-[#2a292d]"
             >
-              Read Architecture
+              How it Works
             </a>
           </div>
-
-          <div className="mt-6 flex max-w-sm items-center justify-between rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] px-3.5 py-2.5 font-mono text-xs text-[#373737] dark:border-[#2f2e32] dark:bg-[#141314] dark:text-[#d1d0d4]">
-            <span>$ {command}</span>
-            <button
-              type="button"
-              onClick={handleCopy}
-              aria-label="Copy install command"
-              className="ml-3 rounded p-1 text-[#505050] hover:text-[#000000] dark:text-[#9e9ca3] dark:hover:text-[#fcfcfd]"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-          </div>
-
-          <p className="mt-3 text-xs text-[#505050] dark:text-[#9e9ca3]">
-            Local-first inference. Handles silent video gracefully by re-normalizing active weights.
-          </p>
 
           <div className="mt-10 grid grid-cols-3 gap-6 border-t border-[#d6d5d2] pt-6 dark:border-[#2f2e32]">
             <div>
@@ -68,25 +47,25 @@ export default function Hero({ onLaunch }) {
             </div>
             <div>
               <div className="font-display text-2xl font-medium text-[#000000] sm:text-3xl dark:text-[#fcfcfd]">
-                2 Separate Scores
+                2 Scores
               </div>
               <div className="mt-1 text-xs text-[#505050] dark:text-[#9e9ca3]">
-                Never merged into one number
+                Provenance &amp; Forensics separated
               </div>
             </div>
             <div>
               <div className="font-display text-2xl font-medium text-[#000000] sm:text-3xl dark:text-[#fcfcfd]">
-                &lt; 2.4s
+                C2PA 2.1
               </div>
               <div className="mt-1 text-xs text-[#505050] dark:text-[#9e9ca3]">
-                Median clip turnaround
+                Cryptographic manifest checks
               </div>
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-6">
-          <div className="overflow-hidden rounded-lg border border-[#d6d5d2] bg-[#f5f4f0] shadow-sm dark:border-[#2f2e32] dark:bg-[#141314]">
+        <div className="animate-fade-up delay-150 lg:col-span-6">
+          <div className="overflow-hidden rounded-xl border border-[#d6d5d2] bg-[#f5f4f0] shadow-sm transition-transform duration-300 hover:-translate-y-0.5 dark:border-[#2f2e32] dark:bg-[#141314]">
             <div className="flex items-center justify-between border-b border-[#d6d5d2] bg-[#ecebe8] px-4 py-2.5 dark:border-[#2f2e32] dark:bg-[#222124]">
               <div className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
@@ -149,7 +128,7 @@ export default function Hero({ onLaunch }) {
                       <span className="font-medium text-[#000000] dark:text-[#fcfcfd]">78.4</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-[#d6d5d2] dark:bg-[#2f2e32]">
-                      <div className="h-full w-[78%] rounded-full bg-emerald-500" />
+                      <div className="h-full w-[78%] rounded-full bg-emerald-500 transition-all duration-700" />
                     </div>
                   </div>
                   <div>
@@ -158,7 +137,7 @@ export default function Hero({ onLaunch }) {
                       <span className="font-medium text-[#000000] dark:text-[#fcfcfd]">41.2</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-[#d6d5d2] dark:bg-[#2f2e32]">
-                      <div className="h-full w-[41%] rounded-full bg-rose-500" />
+                      <div className="h-full w-[41%] rounded-full bg-rose-500 transition-all duration-700" />
                     </div>
                   </div>
                   <div>
@@ -167,7 +146,7 @@ export default function Hero({ onLaunch }) {
                       <span className="font-medium text-[#000000] dark:text-[#fcfcfd]">62.0</span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-[#d6d5d2] dark:bg-[#2f2e32]">
-                      <div className="h-full w-[62%] rounded-full bg-[#ffc61a]" />
+                      <div className="h-full w-[62%] rounded-full bg-[#ffc61a] transition-all duration-700" />
                     </div>
                   </div>
                 </div>
