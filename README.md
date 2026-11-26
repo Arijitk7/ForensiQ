@@ -1,4 +1,4 @@
-# VeriMedia — Multimodal Deepfake Detection & C2PA Provenance Verifier
+# ForensiQ — Multimodal Deepfake Detection & C2PA Provenance Verifier
 
 A final-year engineering project that verifies digital media through two independent pipelines and reports **two separate assessments**:
 
@@ -82,9 +82,11 @@ Copy `.env.example` when configuring local or hosted environments:
 | `MEDIAPIPE_FACE_LANDMARKER_PATH` | Backend | Optional local MediaPipe `face_landmarker.task` file | `models/face_landmarker.task` |
 | `HF_HUB_OFFLINE` | Backend | Set to `1` to load only from local Hugging Face cache | Unset |
 
-### Deployment & Resource Considerations
+### Free Cloud Deployment (Vercel + Hugging Face Spaces)
 
-- **Local `.venv` vs. Split Cloud Deployment**: For local development, run the FastAPI backend inside `.venv` on port `8000` and the Vite dev server on port `5173` (without setting `VITE_API_BASE_URL`, the frontend automatically targets the current host on `:8000`). For hosted/split deployments, serve `frontend/dist` on a static host (Vercel, Netlify, or Cloudflare Pages) with `VITE_API_BASE_URL` pointing to your backend URL, and set `CORS_ORIGINS` on the backend to include your deployed frontend origin.
+- **Backend on Hugging Face Spaces (Free 16 GB RAM)**: Create a new **Docker** Space, push this repository (uses the root `Dockerfile` and `requirements.txt` on port `7860`), and set `CORS_ORIGINS` to your deployed frontend URL.
+- **Frontend on Vercel / Cloudflare Pages (Free)**: Set root directory to `frontend`, build command to `npm run build`, output directory to `dist`, and `VITE_API_BASE_URL` to your Hugging Face Space URL (`https://<user>-<space>.hf.space`).
+- **Local `.venv` vs. Split Cloud Deployment**: For local development, run the FastAPI backend inside `.venv` on port `8000` and the Vite dev server on port `5173` (without setting `VITE_API_BASE_URL`, the frontend automatically targets the current host on `:8000`). For hosted/split deployments, serve `frontend/dist` on a static host with `VITE_API_BASE_URL` pointing to your backend URL, and set `CORS_ORIGINS` on the backend to include your deployed frontend origin.
 - **Memory & Compute**: Running multiple PyTorch/Transformers models (`GenD_CLIP_L_14`, `SigLIP2`, `Swin`, and audio classifiers) requires ~4–6 GB RAM on CPU (or a GPU instance for low-latency video inference). Free-tier PaaS containers with 512 MB RAM will OOM when loading all models; use an 8 GB+ VM or GPU container for the backend.
 - **C2PA Trust List**: By default, manifests signed by third-party CAs (such as OpenAI or Adobe) report `UNTRUSTED_SIGNER` until you provide a C2PA root/intermediate PEM bundle at `backend/c2pa_trust_anchors.pem` or via `C2PA_TRUST_ANCHORS_PATH`.
 
