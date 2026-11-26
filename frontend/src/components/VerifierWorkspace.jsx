@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { Upload, Loader2, ShieldCheck, ShieldAlert, FileWarning, ChevronDown } from 'lucide-react'
-import { API_BASE_URL } from '../config'
+import { Upload, Loader2, ShieldCheck, ShieldAlert, FileWarning, ChevronDown, Link2 } from 'lucide-react'
+import { getApiBaseUrl, setApiBaseUrl } from '../config'
 
 function getMediaKind(file) {
   if (!file) return 'unknown'
@@ -92,6 +92,8 @@ export default function VerifierWorkspace() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null)
+  const [showEndpoint, setShowEndpoint] = useState(false)
+  const [endpointInput, setEndpointInput] = useState(() => getApiBaseUrl())
   const fileInputRef = useRef(null)
 
   useEffect(() => {
@@ -125,7 +127,7 @@ export default function VerifierWorkspace() {
     try {
       const formData = new FormData()
       formData.append('file', selectedFile)
-      const res = await fetch(`${API_BASE_URL}/analyze`, {
+      const res = await fetch(`${getApiBaseUrl()}/analyze`, {
         method: 'POST',
         body: formData,
       })
@@ -159,14 +161,50 @@ export default function VerifierWorkspace() {
   return (
     <main className="min-h-[calc(100vh-140px)] bg-[#f5f4f0] py-12 dark:bg-[#141314]">
       <div className="mx-auto max-w-[1200px] px-6">
-        <div className="mb-8">
-          <h1 className="font-display text-3xl font-medium text-[#000000] sm:text-4xl dark:text-[#fcfcfd]">
-            Media Verification Workspace
-          </h1>
-          <p className="mt-2 text-sm text-[#505050] dark:text-[#9e9ca3]">
-            Upload a video, image, or audio file to inspect C2PA provenance and multimodal forensic scores.
-          </p>
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-medium text-[#000000] sm:text-4xl dark:text-[#fcfcfd]">
+              Media Verification Workspace
+            </h1>
+            <p className="mt-2 text-sm text-[#505050] dark:text-[#9e9ca3]">
+              Upload a video, image, or audio file to inspect C2PA provenance and multimodal forensic scores.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowEndpoint((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6d5d2] bg-[#ecebe8] px-3 py-1.5 text-xs font-medium text-[#373737] transition-colors hover:bg-[#e3e1dc] dark:border-[#2f2e32] dark:bg-[#222124] dark:text-[#d1d0d4] dark:hover:bg-[#2a292d]"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Backend URL
+          </button>
         </div>
+
+        {showEndpoint && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const next = setApiBaseUrl(endpointInput)
+              setEndpointInput(next)
+              setShowEndpoint(false)
+            }}
+            className="animate-fade-in mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-[#d6d5d2] bg-[#ecebe8] p-3 dark:border-[#2f2e32] dark:bg-[#222124]"
+          >
+            <input
+              type="url"
+              value={endpointInput}
+              onChange={(e) => setEndpointInput(e.target.value)}
+              placeholder="https://your-tunnel.trycloudflare.com"
+              className="min-w-[240px] flex-1 rounded-md border border-[#d6d5d2] bg-[#f5f4f0] px-3 py-1.5 font-mono text-xs text-[#000000] focus:outline-none dark:border-[#2f2e32] dark:bg-[#141314] dark:text-[#fcfcfd]"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-[#131313] px-3.5 py-1.5 text-xs font-medium text-[#fcfcfd] transition-opacity hover:opacity-90 dark:bg-[#fcfcfd] dark:text-[#131313]"
+            >
+              Connect
+            </button>
+          </form>
+        )}
 
         <div className="rounded-lg border border-[#d6d5d2] bg-[#ecebe8] p-6 dark:border-[#2f2e32] dark:bg-[#222124]">
           <div

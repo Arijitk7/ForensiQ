@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { API_BASE_URL } from './config'
+import { getApiBaseUrl } from './config'
 import Header from './components/Header'
 import Hero from './components/Hero'
 import LogoCloud from './components/LogoCloud'
@@ -31,7 +31,7 @@ export default function App() {
     let active = true
     const checkHealth = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/health`)
+        const res = await fetch(`${getApiBaseUrl()}/health`)
         if (active) setApiConnected(res.ok)
       } catch {
         if (active) setApiConnected(false)
@@ -39,9 +39,11 @@ export default function App() {
     }
     checkHealth()
     const timer = setInterval(checkHealth, 15000)
+    window.addEventListener('forensiq-api-changed', checkHealth)
     return () => {
       active = false
       clearInterval(timer)
+      window.removeEventListener('forensiq-api-changed', checkHealth)
     }
   }, [])
 

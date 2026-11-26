@@ -51,6 +51,7 @@ _env_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(dict.fromkeys(_DEFAULT_ORIGINS + _env_origins)),
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
 )
