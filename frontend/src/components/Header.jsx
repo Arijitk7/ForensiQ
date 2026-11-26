@@ -52,7 +52,7 @@ export default function Header({
             </button>
 
             <a
-              href="https://github.com"
+              href="https://github.com/Arijitk7/verimedia"
               target="_blank"
               rel="noreferrer"
               className="hidden text-sm font-medium text-[#373737] transition-colors hover:text-[#000000] sm:inline-block dark:text-[#d1d0d4] dark:hover:text-[#fcfcfd]"

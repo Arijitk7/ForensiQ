@@ -20,7 +20,7 @@ export default function ClosingPanel({ onLaunch }) {
                 Launch Verifier
               </button>
               <a
-                href="https://github.com"
+                href="https://github.com/Arijitk7/verimedia"
                 target="_blank"
                 rel="noreferrer"
                 className="rounded-lg border border-[#d6d5d2] px-5 py-3 text-sm font-medium text-[#000000] transition-colors hover:bg-[#ecebe8] dark:border-[#2f2e32] dark:text-[#fcfcfd] dark:hover:bg-[#1c1b1d]"
