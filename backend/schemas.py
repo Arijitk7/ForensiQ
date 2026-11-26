@@ -24,6 +24,9 @@ class ProvenanceResult(BaseModel):
     claim_generator: Optional[str] = None
     signing_time: Optional[str] = None
     assertions: list[str] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+    ingredients: list[str] = Field(default_factory=list)
+    ai_generated_assertion: Optional[str] = None
     validation_errors: list[str] = Field(default_factory=list)
     summary: str
 
@@ -47,8 +50,11 @@ class ForensicResult(BaseModel):
     trust_score: float = Field(ge=0.0, le=100.0)
     verdict: ForensicVerdict
     has_audio: bool
+    signal_reliability: Literal["HIGH", "MEDIUM", "LOW"] = "MEDIUM"
+    quality_warnings: list[str] = Field(default_factory=list)
     modality_scores: ModalityScores
     weights_used: dict[str, float] = Field(default_factory=dict)
+    model_breakdown: dict[str, Any] = Field(default_factory=dict)
     flagged_frames: list[FlaggedFrame] = Field(default_factory=list)
     details: dict[str, Any] = Field(default_factory=dict)
 
@@ -56,6 +62,13 @@ class ForensicResult(BaseModel):
 class MediaMetadata(BaseModel):
     filename: str
     media_type: MediaType
+    sha256: Optional[str] = None
+    file_size_bytes: Optional[int] = Field(default=None, ge=0)
+    mime_type: Optional[str] = None
+    width: Optional[int] = Field(default=None, ge=0)
+    height: Optional[int] = Field(default=None, ge=0)
+    video_codec: Optional[str] = None
+    audio_codec: Optional[str] = None
     duration_sec: Optional[float] = Field(default=None, ge=0.0)
     fps: Optional[float] = Field(default=None, ge=0.0)
     frame_count_sampled: int = Field(default=0, ge=0)

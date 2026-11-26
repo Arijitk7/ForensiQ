@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import logging
+import mimetypes
 import shutil
 import subprocess
 import tempfile
@@ -53,6 +56,94 @@ def detect_media_type(file_path: str | Path) -> str:
     if suffix in AUDIO_EXTENSIONS:
         return "audio"
     return "unknown"
+
+
+def compute_file_sha256(file_path: str | Path) -> str:
+    """Compute exact SHA-256 hex digest for forensic file fingerprinting."""
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extract_forensic_metadata(file_path: str | Path, media_type: str) -> dict:
+    """Extract SHA-256, file size, MIME type, resolution, and codec metadata."""
+    path = Path(file_path)
+    mime_type, _ = mimetypes.guess_type(str(path))
+    meta: dict = {
+        "sha256": compute_file_sha256(path),
+        "file_size_bytes": path.stat().st_size,
+        "mime_type": mime_type or "application/octet-stream",
+        "width": None,
+        "height": None,
+        "video_codec": None,
+        "audio_codec": None,
+        "bits_per_pixel": None,
+    }
+
+    if media_type == "image":
+        try:
+            from PIL import Image
+
+            with Image.open(path) as img:
+                meta["width"], meta["height"] = img.size
+        except Exception:
+            pass
+        return meta
+
+    ffprobe_bin = shutil.which("ffprobe")
+    if ffprobe_bin:
+        try:
+            proc = subprocess.run(
+                [
+                    ffprobe_bin,
+                    "-v",
+                    "quiet",
+                    "-print_format",
+                    "json",
+                    "-show_streams",
+                    "-show_format",
+                    str(path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                probe = json.loads(proc.stdout)
+                streams = probe.get("streams", [])
+                fmt = probe.get("format", {})
+                v_bitrate: Optional[float] = None
+                v_fps: Optional[float] = None
+                for s in streams:
+                    if s.get("codec_type") == "video" and meta["video_codec"] is None:
+                        meta["video_codec"] = s.get("codec_name")
+                        meta["width"] = s.get("width")
+                        meta["height"] = s.get("height")
+                        if s.get("bit_rate"):
+                            v_bitrate = float(s["bit_rate"])
+                        rate_str = s.get("avg_frame_rate") or s.get("r_frame_rate") or ""
+                        if "/" in str(rate_str):
+                            num, den = str(rate_str).split("/", 1)
+                            if float(den) > 0:
+                                v_fps = float(num) / float(den)
+                    elif s.get("codec_type") == "audio" and meta["audio_codec"] is None:
+                        meta["audio_codec"] = s.get("codec_name")
+
+                w, h = meta.get("width"), meta.get("height")
+                dur = float(fmt["duration"]) if fmt.get("duration") else None
+                if v_bitrate is None and fmt.get("bit_rate"):
+                    v_bitrate = float(fmt["bit_rate"])
+                if v_bitrate is None and dur and dur > 0:
+                    v_bitrate = (meta["file_size_bytes"] * 8.0) / dur
+                if w and h and v_fps and v_fps > 0 and v_bitrate and v_bitrate > 0:
+                    meta["bits_per_pixel"] = round(v_bitrate / (float(w) * float(h) * v_fps), 4)
+        except Exception:
+            pass
+
+    return meta
 
 
 def load_image_frame(image_path: str | Path) -> SampledFrame:

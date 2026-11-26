@@ -18,3 +18,4 @@ opencv-python-headless>=4.10.0
 mediapipe>=0.10.14
 imageio-ffmpeg>=0.5.1
 protobuf>=4.25.0
+silero-vad>=5.1.0

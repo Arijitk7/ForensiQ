@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import os
 import tempfile
+import traceback
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from backend.config import (
     AUDIO_ALERT_THRESHOLD,
@@ -24,6 +26,7 @@ from backend.config import (
 from backend.media_utils import (
     detect_media_type,
     extract_audio_wav,
+    extract_forensic_metadata,
     load_image_frame,
     sample_video_frames,
 )
@@ -59,11 +62,22 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return structured JSON 500 so CORSMiddleware attaches headers and frontend sees the detail."""
+    traceback.print_exc()
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal analysis error: {type(exc).__name__}: {exc}"},
+    )
+
+
 def _compute_forensic_score(
     scores: ModalityScores,
     high_risk_frame_count: int = 0,
+    signal_reliability: str = "MEDIUM",
 ) -> tuple[float, dict[str, float], ForensicVerdict]:
-    """Risk-aware fusion where only neural detectors (visual & audio) trigger weakest-link penalties."""
+    """Risk-aware fusion with consistent verdict bands and LOW-reliability safeguard."""
     available: dict[str, float] = {}
     if scores.visual_trust is not None:
         available["visual"] = scores.visual_trust
@@ -93,33 +107,24 @@ def _compute_forensic_score(
     weakest = min(neural_scores) if neural_scores else weighted_avg
     overall_trust = round(0.65 * weighted_avg + 0.35 * weakest, 2)
 
-    single_modality_alert = (
-        (scores.visual_trust is not None and scores.visual_trust < VISUAL_ALERT_THRESHOLD)
-        or (scores.audio_trust is not None and scores.audio_trust < AUDIO_ALERT_THRESHOLD)
-        or high_risk_frame_count >= HIGH_RISK_FRAMES_ALERT_COUNT
-    )
-
     is_standalone_audio = scores.visual_trust is None and scores.audio_trust is not None
 
-    if single_modality_alert:
-        verdict: ForensicVerdict = "LIKELY_FAKE"
-    elif is_standalone_audio:
-        # Calibrate standalone audio so borderline scores (50-82) stay UNCERTAIN
-        if overall_trust > STANDALONE_AUDIO_AUTHENTIC_THRESHOLD:
-            verdict = "LIKELY_AUTHENTIC"
-        elif overall_trust >= STANDALONE_AUDIO_UNCERTAIN_THRESHOLD or overall_trust >= VERDICT_UNCERTAIN_THRESHOLD:
+    if is_standalone_audio:
+        if overall_trust >= STANDALONE_AUDIO_AUTHENTIC_THRESHOLD:
+            verdict: ForensicVerdict = "LIKELY_AUTHENTIC"
+        elif overall_trust >= VERDICT_UNCERTAIN_THRESHOLD:
             verdict = "UNCERTAIN"
         else:
             verdict = "LIKELY_FAKE"
-    elif scores.visual_trust is not None and scores.visual_trust < 60.0 and overall_trust >= VERDICT_AUTHENTIC_THRESHOLD:
-        # Never call a video LIKELY_AUTHENTIC when visual detector sees suspicious face artifacts
-        verdict = "UNCERTAIN"
-    elif overall_trust >= VERDICT_AUTHENTIC_THRESHOLD:
+    elif overall_trust > VERDICT_AUTHENTIC_THRESHOLD:
         verdict = "LIKELY_AUTHENTIC"
     elif overall_trust >= VERDICT_UNCERTAIN_THRESHOLD:
         verdict = "UNCERTAIN"
     else:
         verdict = "LIKELY_FAKE"
+
+    if signal_reliability == "LOW" and overall_trust >= 25.0 and verdict == "LIKELY_FAKE":
+        verdict = "UNCERTAIN"
 
     return overall_trust, normalized_weights, verdict
 
@@ -155,6 +160,7 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
             )
 
         provenance = verify_provenance(tmp_path)
+        forensic_meta = extract_forensic_metadata(tmp_path, media_type)
 
         visual_trust: Optional[float] = None
         audio_trust: Optional[float] = None
@@ -162,6 +168,9 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
         temporal_trust: Optional[float] = None
         high_risk_frame_count = 0
         flagged_frames = []
+        quality_warnings: list[str] = []
+        signal_reliability = "MEDIUM"
+        model_breakdown: dict = {}
         details: dict = {}
 
         duration_sec: Optional[float] = None
@@ -178,6 +187,10 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                 visual_trust = vis_res.visual_trust
                 high_risk_frame_count = vis_res.high_risk_frame_count
                 flagged_frames = vis_res.flagged_frames
+                signal_reliability = vis_res.signal_reliability
+                quality_warnings.extend(vis_res.quality_warnings or [])
+                if vis_res.model_breakdown:
+                    model_breakdown["visual"] = vis_res.model_breakdown
                 details["visual"] = {
                     "mean_fake_prob": vis_res.mean_fake_prob,
                     "max_fake_prob": vis_res.max_fake_prob,
@@ -186,9 +199,8 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                     "high_risk_frame_count": vis_res.high_risk_frame_count,
                     "face_ratio": vis_res.face_ratio,
                     "sharpness_variance": vis_res.sharpness_variance,
+                    "mean_luma": vis_res.mean_luma,
                 }
-                if vis_res.quality_warning:
-                    details["quality_warning"] = vis_res.quality_warning
 
             elif media_type == "video":
                 frames, video_info = sample_video_frames(tmp_path, max_frames=DEFAULT_MAX_FRAMES)
@@ -201,10 +213,14 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                 wav_path = extract_audio_wav(tmp_path, output_wav_path=Path(tmpdir) / "audio.wav")
                 has_audio = wav_path is not None
 
-                vis_res = analyze_visual_frames(frames)
+                vis_res = analyze_visual_frames(frames, bpp=forensic_meta.get("bits_per_pixel"))
                 visual_trust = vis_res.visual_trust
                 high_risk_frame_count = vis_res.high_risk_frame_count
                 flagged_frames = vis_res.flagged_frames
+                signal_reliability = vis_res.signal_reliability
+                quality_warnings.extend(vis_res.quality_warnings or [])
+                if vis_res.model_breakdown:
+                    model_breakdown["visual"] = vis_res.model_breakdown
                 details["visual"] = {
                     "mean_fake_prob": vis_res.mean_fake_prob,
                     "max_fake_prob": vis_res.max_fake_prob,
@@ -213,17 +229,20 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                     "high_risk_frame_count": vis_res.high_risk_frame_count,
                     "face_ratio": vis_res.face_ratio,
                     "sharpness_variance": vis_res.sharpness_variance,
+                    "mean_luma": vis_res.mean_luma,
                 }
-                if vis_res.quality_warning:
-                    details["quality_warning"] = vis_res.quality_warning
 
                 aud_res = analyze_audio_track(wav_path)
                 if aud_res is not None:
-                    audio_trust = aud_res.audio_trust
+                    if aud_res.audio_trust is not None:
+                        audio_trust = aud_res.audio_trust
+                    if aud_res.audio_status_note:
+                        quality_warnings.append(aud_res.audio_status_note)
                     details["audio"] = {
                         "fake_probability": aud_res.fake_probability,
                         "duration_sec": aud_res.duration_sec,
                         "chunks_analyzed": aud_res.chunks_analyzed,
+                        "audio_status_note": aud_res.audio_status_note,
                     }
 
                 lt_res = analyze_lipsync_and_temporal(
@@ -231,6 +250,9 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
                     frame_fake_probs=vis_res.frame_fake_probs,
                     wav_path=wav_path,
                     video_path=tmp_path,
+                    has_speech=(aud_res.has_speech if aud_res is not None else False),
+                    speech_timestamps=(aud_res.speech_timestamps if aud_res is not None else None),
+                    audio_available=(audio_trust is not None),
                 )
                 lipsync_trust = lt_res.lipsync_trust
                 temporal_trust = lt_res.temporal_trust
@@ -268,20 +290,31 @@ async def analyze_media(file: UploadFile = File(...)) -> AnalysisResponse:
         trust_score, weights_used, verdict = _compute_forensic_score(
             modality_scores,
             high_risk_frame_count=high_risk_frame_count,
+            signal_reliability=signal_reliability,
         )
 
         forensic = ForensicResult(
             trust_score=trust_score,
             verdict=verdict,
             has_audio=has_audio,
+            signal_reliability=signal_reliability,  # type: ignore[arg-type]
+            quality_warnings=quality_warnings,
             modality_scores=modality_scores,
             weights_used=weights_used,
+            model_breakdown=model_breakdown,
             flagged_frames=flagged_frames,
             details=details,
         )
         media_meta = MediaMetadata(
             filename=filename,
             media_type=media_type,  # type: ignore[arg-type]
+            sha256=forensic_meta.get("sha256"),
+            file_size_bytes=forensic_meta.get("file_size_bytes"),
+            mime_type=forensic_meta.get("mime_type"),
+            width=forensic_meta.get("width"),
+            height=forensic_meta.get("height"),
+            video_codec=forensic_meta.get("video_codec"),
+            audio_codec=forensic_meta.get("audio_codec"),
             duration_sec=duration_sec,
             fps=fps,
             frame_count_sampled=frame_count_sampled,

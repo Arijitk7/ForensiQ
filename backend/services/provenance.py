@@ -88,6 +88,34 @@ def _extract_claim_generator(manifest: dict[str, Any]) -> str | None:
     return None
 
 
+def _extract_c2pa_details(manifest: dict[str, Any]) -> tuple[list[str], list[str], Optional[str]]:
+    """Extract edit actions, ingredient titles, and explicit AI-generation assertions."""
+    actions: list[str] = []
+    ai_assertion: Optional[str] = None
+    for a in manifest.get("assertions") or []:
+        if not isinstance(a, dict):
+            continue
+        label = str(a.get("label") or "")
+        data = a.get("data") or {}
+        if "actions" in label and isinstance(data, dict):
+            for act in data.get("actions") or []:
+                if isinstance(act, dict) and act.get("action"):
+                    actions.append(str(act["action"]))
+                    src_type = str(act.get("digitalSourceType") or "")
+                    if "trainedAlgorithmicMedia" in src_type:
+                        ai_assertion = "trainedAlgorithmicMedia"
+        if "ai_generative_training" in label or "trainedAlgorithmicMedia" in str(data):
+            ai_assertion = ai_assertion or label
+
+    ingredients: list[str] = []
+    for ing in manifest.get("ingredients") or []:
+        if isinstance(ing, dict):
+            title = ing.get("title") or ing.get("format")
+            if title:
+                ingredients.append(str(title))
+    return actions, ingredients, ai_assertion
+
+
 def _classify_manifest_result(
     active_manifest: dict[str, Any],
     validation_state: Optional[str],
@@ -103,54 +131,52 @@ def _classify_manifest_result(
         for a in (active_manifest.get("assertions") or [])
         if isinstance(a, dict) and a.get("label")
     ]
+    actions, ingredients, ai_generated_assertion = _extract_c2pa_details(active_manifest)
     failures = _extract_validation_failures(validation_results)
     validation_errors = [msg for _, msg in failures]
     state_norm = (validation_state or "").strip().lower()
+
+    common_kwargs: dict[str, Any] = {
+        "has_manifest": True,
+        "validation_state": validation_state,
+        "signer": signer,
+        "claim_generator": claim_generator,
+        "signing_time": signing_time,
+        "assertions": assertions,
+        "actions": actions,
+        "ingredients": ingredients,
+        "ai_generated_assertion": ai_generated_assertion,
+    }
 
     if state_norm in {"valid", "trusted"} and not failures:
         signer_desc = f" signed by {signer}" if signer else ""
         return ProvenanceResult(
             status="VERIFIED",
-            has_manifest=True,
             is_valid=True,
-            validation_state=validation_state,
-            signer=signer,
-            claim_generator=claim_generator,
-            signing_time=signing_time,
-            assertions=assertions,
             validation_errors=[],
             summary=f"Valid C2PA manifest verified{signer_desc}.",
+            **common_kwargs,
         )
 
     if _is_untrusted_only_failure(failures):
         signer_label = signer or "Unknown signer"
         return ProvenanceResult(
             status="UNTRUSTED_SIGNER",
-            has_manifest=True,
             is_valid=False,
-            validation_state=validation_state,
-            signer=signer,
-            claim_generator=claim_generator,
-            signing_time=signing_time,
-            assertions=assertions,
             validation_errors=validation_errors,
             summary=(
                 f"C2PA manifest intact (signer: {signer_label}), but the signing certificate "
                 "is not in the local trust list."
             ),
+            **common_kwargs,
         )
 
     return ProvenanceResult(
         status="TAMPERED",
-        has_manifest=True,
         is_valid=False,
-        validation_state=validation_state,
-        signer=signer,
-        claim_generator=claim_generator,
-        signing_time=signing_time,
-        assertions=assertions,
         validation_errors=validation_errors,
         summary="C2PA manifest present, but cryptographic hash or signature validation failed.",
+        **common_kwargs,
     )
 
 
